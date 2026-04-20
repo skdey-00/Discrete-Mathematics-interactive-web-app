@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useCallback } from 'react'
 import cytoscape, { type Core } from 'cytoscape'
 import { motion } from 'framer-motion'
 import {
@@ -21,10 +21,16 @@ type Mode = 'select' | 'addNode' | 'addEdge' | 'delete'
 export default function GraphPlayground({ className }: GraphPlaygroundProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const cyRef = useRef<Core | null>(null)
+  const modeRef = useRef<Mode>('select')
+  const edgeStartNodeRef = useRef<string | null>(null)
   const [mode, setMode] = useState<Mode>('select')
   const [edgeStartNode, setEdgeStartNode] = useState<string | null>(null)
   const [nodeCount, setNodeCount] = useState(0)
   const [edgeCount, setEdgeCount] = useState(0)
+
+  // Keep refs in sync with state
+  useEffect(() => { modeRef.current = mode }, [mode])
+  useEffect(() => { edgeStartNodeRef.current = edgeStartNode }, [edgeStartNode])
 
   useEffect(() => {
     if (!containerRef.current) return
@@ -120,36 +126,41 @@ export default function GraphPlayground({ className }: GraphPlaygroundProps) {
     // Event handlers
     cy.on('tap', (evt) => {
       const target = evt.target
+      const currentMode = modeRef.current
+      const currentEdgeStart = edgeStartNodeRef.current
 
-      if (mode === 'addNode') {
+      if (currentMode === 'addNode') {
         const pos = evt.position || { x: evt.renderedPosition.x + cy.pan().x, y: evt.renderedPosition.y + cy.pan().y }
         const id = `n${Date.now()}`
-        const label = String.fromCharCode(65 + (nodeCount % 26))
+        const label = String.fromCharCode(65 + (cy.nodes().length % 26))
         cy.add({
           data: { id, label },
           position: { x: pos.x, y: pos.y }
         })
         setNodeCount(c => c + 1)
-      } else if (mode === 'addEdge') {
+      } else if (currentMode === 'addEdge') {
         if (target === cy || target.isEdge()) {
           setEdgeStartNode(null)
+          edgeStartNodeRef.current = null
           cy.nodes().removeClass('edge-source')
         } else if (target.isNode()) {
           const nodeId = target.id()
-          if (!edgeStartNode) {
+          if (!currentEdgeStart) {
             setEdgeStartNode(nodeId)
+            edgeStartNodeRef.current = nodeId
             target.addClass('edge-source')
-          } else if (edgeStartNode !== nodeId) {
+          } else if (currentEdgeStart !== nodeId) {
             const id = `e${Date.now()}`
             cy.add({
-              data: { id, source: edgeStartNode, target: nodeId }
+              data: { id, source: currentEdgeStart, target: nodeId }
             })
             setEdgeCount(c => c + 1)
             setEdgeStartNode(null)
+            edgeStartNodeRef.current = null
             cy.nodes().removeClass('edge-source')
           }
         }
-      } else if (mode === 'delete') {
+      } else if (currentMode === 'delete') {
         if (target !== cy) {
           if (target.isEdge()) {
             setEdgeCount(c => c - 1)
@@ -163,25 +174,21 @@ export default function GraphPlayground({ className }: GraphPlaygroundProps) {
       }
     })
 
-    cy.on('dragfree', 'node', () => {
-      // Node position changed
-    })
-
     return () => {
       cy.destroy()
     }
-  }, [mode, edgeStartNode, nodeCount, edgeCount])
+  }, []) // Empty deps - only run once
 
-  const clearGraph = () => {
+  const clearGraph = useCallback(() => {
     if (cyRef.current) {
       cyRef.current.nodes().remove()
       cyRef.current.edges().remove()
       setNodeCount(0)
       setEdgeCount(0)
     }
-  }
+  }, [])
 
-  const resetGraph = () => {
+  const resetGraph = useCallback(() => {
     if (cyRef.current) {
       clearGraph()
       const initialNodes = [
@@ -201,9 +208,9 @@ export default function GraphPlayground({ className }: GraphPlaygroundProps) {
       setNodeCount(4)
       setEdgeCount(4)
     }
-  }
+  }, [clearGraph])
 
-  const downloadGraph = () => {
+  const downloadGraph = useCallback(() => {
     if (cyRef.current) {
       const png = cyRef.current.png({ full: true, scale: 2 })
       const link = document.createElement('a')
@@ -211,7 +218,7 @@ export default function GraphPlayground({ className }: GraphPlaygroundProps) {
       link.download = 'graph.png'
       link.click()
     }
-  }
+  }, [])
 
   const buttons: { mode: Mode; icon: typeof MousePointer2; label: string; desc: string }[] = [
     { mode: 'select', icon: MousePointer2, label: 'Select', desc: 'Select and move nodes' },
@@ -219,6 +226,13 @@ export default function GraphPlayground({ className }: GraphPlaygroundProps) {
     { mode: 'addEdge', icon: MousePointer2, label: 'Add Edge', desc: 'Click two nodes' },
     { mode: 'delete', icon: Trash2, label: 'Delete', desc: 'Click to delete' },
   ]
+
+  const handleModeChange = (newMode: Mode) => {
+    setMode(newMode)
+    setEdgeStartNode(null)
+    edgeStartNodeRef.current = null
+    cyRef.current?.nodes().removeClass('edge-source')
+  }
 
   return (
     <section id="graph-playground" className={cn('py-20 px-4', className)}>
@@ -254,11 +268,7 @@ export default function GraphPlayground({ className }: GraphPlaygroundProps) {
             {buttons.map(({ mode: m, icon: Icon, label }) => (
               <motion.button
                 key={m}
-                onClick={() => {
-                  setMode(m)
-                  setEdgeStartNode(null)
-                  cyRef.current?.nodes().removeClass('edge-source')
-                }}
+                onClick={() => handleModeChange(m)}
                 className={cn(
                   'flex items-center gap-2 px-4 py-3 rounded-xl transition-all duration-300 min-w-[140px] justify-center',
                   mode === m
@@ -331,7 +341,7 @@ export default function GraphPlayground({ className }: GraphPlaygroundProps) {
           <div className="flex items-start gap-3">
             <Info className="text-neon-blue mt-1 flex-shrink-0" size={20} />
             <div className="text-sm text-gray-400 space-y-2">
-              <p><strong className="text-gray-300">Select Mode:</strong> Click and drag nodes to reposition them. Click nodes to select.</p>
+              <p><strong className="text-gray-300">Select Mode:</strong> Click and drag nodes to reposition them.</p>
               <p><strong className="text-gray-300">Add Node:</strong> Click anywhere in the canvas to create a new node.</p>
               <p><strong className="text-gray-300">Add Edge:</strong> Click two nodes in sequence to create an edge between them.</p>
               <p><strong className="text-gray-300">Delete:</strong> Click any node or edge to remove it from the graph.</p>
