@@ -10,6 +10,7 @@ import {
   Info
 } from 'lucide-react'
 import { cn } from '../lib/utils'
+import { HelpModal, graphPlaygroundHelp } from './HelpModal'
 
 interface GraphPlaygroundProps {
   className?: string
@@ -226,8 +227,11 @@ export default function GraphPlayground({ className }: GraphPlaygroundProps) {
           initial={{ opacity: 0, y: 30 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
-          className="text-center mb-12"
+          className="text-center mb-12 relative"
         >
+          <div className="absolute right-4 top-0">
+            <HelpModal {...graphPlaygroundHelp} />
+          </div>
           <h2 className="text-4xl md:text-5xl font-bold mb-4">
             <span className="bg-gradient-to-r from-neon-blue to-neon-purple bg-clip-text text-transparent">
               Graph Playground

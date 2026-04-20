@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { RefreshCw, ChevronDown } from 'lucide-react'
+import { HelpModal, theoryCardsHelp } from './HelpModal'
 
 interface TheoryCard {
   id: string
@@ -115,11 +116,14 @@ export default function TheoryCards() {
           viewport={{ once: true }}
           className="text-center mb-12"
         >
-          <h2 className="text-4xl md:text-5xl font-bold mb-4">
-            <span className="bg-gradient-to-r from-neon-pink to-orange-500 bg-clip-text text-transparent">
-              Theory Cards
-            </span>
-          </h2>
+          <div className="flex items-center justify-center gap-4 mb-4">
+            <h2 className="text-4xl md:text-5xl font-bold">
+              <span className="bg-gradient-to-r from-neon-pink to-orange-500 bg-clip-text text-transparent">
+                Theory Cards
+              </span>
+            </h2>
+            <HelpModal {...theoryCardsHelp} />
+          </div>
           <p className="text-gray-400 text-lg max-w-2xl mx-auto mb-6">
             Explore fundamental discrete mathematics concepts. Click any card to reveal detailed information and examples.
           </p>

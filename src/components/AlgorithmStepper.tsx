@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { cn } from '../lib/utils'
 import type { AlgorithmType, AlgorithmStep } from '../types'
+import { HelpModal, algorithmStepperHelp } from './HelpModal'
 
 const pseudocode = {
   bfs: [
@@ -544,8 +545,11 @@ export default function AlgorithmStepper({ className }: AlgorithmStepperProps) {
           initial={{ opacity: 0, y: 30 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
-          className="text-center mb-12"
+          className="text-center mb-12 relative"
         >
+          <div className="absolute right-4 top-0">
+            <HelpModal {...algorithmStepperHelp} />
+          </div>
           <h2 className="text-4xl md:text-5xl font-bold mb-4">
             <span className="bg-gradient-to-r from-neon-purple to-neon-pink bg-clip-text text-transparent">
               Algorithm Stepper
