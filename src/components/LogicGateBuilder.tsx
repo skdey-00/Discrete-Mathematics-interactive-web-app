@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, type MouseEvent } from 'react'
+import { useState, useRef, useCallback, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import {
   Plus,
@@ -24,15 +24,20 @@ interface Connection {
 }
 
 const gateTypes = [
-  { type: 'INPUT', label: 'Input', color: 'bg-neon-blue/20 border-neon-blue' },
-  { type: 'OUTPUT', label: 'Output', color: 'bg-neon-green/20 border-neon-green' },
-  { type: 'AND', label: 'AND', color: 'bg-neon-purple/20 border-neon-purple' },
-  { type: 'OR', label: 'OR', color: 'bg-neon-pink/20 border-neon-pink' },
-  { type: 'NOT', label: 'NOT', color: 'bg-orange-500/20 border-orange-500' },
-  { type: 'NAND', label: 'NAND', color: 'bg-cyan-500/20 border-cyan-500' },
-  { type: 'NOR', label: 'NOR', color: 'bg-red-500/20 border-red-500' },
-  { type: 'XOR', label: 'XOR', color: 'bg-yellow-500/20 border-yellow-500' },
+  { type: 'INPUT' as const, label: 'Input', color: 'bg-neon-blue/20 border-neon-blue' },
+  { type: 'OUTPUT' as const, label: 'Output', color: 'bg-neon-green/20 border-neon-green' },
+  { type: 'AND' as const, label: 'AND', color: 'bg-neon-purple/20 border-neon-purple' },
+  { type: 'OR' as const, label: 'OR', color: 'bg-neon-pink/20 border-neon-pink' },
+  { type: 'NOT' as const, label: 'NOT', color: 'bg-orange-500/20 border-orange-500' },
+  { type: 'NAND' as const, label: 'NAND', color: 'bg-cyan-500/20 border-cyan-500' },
+  { type: 'NOR' as const, label: 'NOR', color: 'bg-red-500/20 border-red-500' },
+  { type: 'XOR' as const, label: 'XOR', color: 'bg-yellow-500/20 border-yellow-500' },
 ]
+
+const getGateColor = (type: Gate['type']) => {
+  const gt = gateTypes.find(g => g.type === type)
+  return gt?.color || 'bg-gray-500/20 border-gray-500'
+}
 
 export default function LogicGateBuilder() {
   const [gates, setGates] = useState<Gate[]>([
@@ -49,15 +54,12 @@ export default function LogicGateBuilder() {
   const [dragging, setDragging] = useState<string | null>(null)
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 })
   const [connecting, setConnecting] = useState<string | null>(null)
+  const [dragStartPosition, setDragStartPosition] = useState<{ x: number; y: number } | null>(null)
   const canvasRef = useRef<HTMLDivElement>(null)
 
-  const evaluateGates = (): Gate[] => {
+  // Evaluate gates and return their computed values
+  const evaluateGates = useCallback((): Gate[] => {
     const gateMap = new Map<string, Gate>(gates.map(g => [g.id, { ...g }]))
-    const connMap = new Map<string, string[]>()
-    connections.forEach(c => {
-      if (!connMap.has(c.from)) connMap.set(c.from, [])
-      connMap.get(c.from)!.push(c.to)
-    })
 
     // Topological sort for evaluation
     const evaluated = new Set<string>()
@@ -89,7 +91,7 @@ export default function LogicGateBuilder() {
             result = inputs.length > 0 ? inputs[0].value : false
             break
           case 'AND':
-            result = inputs.every(i => i.value)
+            result = inputs.length >= 2 && inputs.every(i => i.value)
             break
           case 'OR':
             result = inputs.some(i => i.value)
@@ -101,7 +103,7 @@ export default function LogicGateBuilder() {
             result = !(inputs.length >= 2 && inputs.every(i => i.value))
             break
           case 'NOR':
-            result = !(inputs.some(i => i.value))
+            result = !inputs.some(i => i.value)
             break
           case 'XOR':
             result = inputs.filter(i => i.value).length === 1
@@ -118,75 +120,101 @@ export default function LogicGateBuilder() {
     }
 
     return Array.from(gateMap.values())
-  }
+  }, [gates, connections])
 
   const [evaluatedGates, setEvaluatedGates] = useState<Gate[]>(gates)
 
   useEffect(() => {
     setEvaluatedGates(evaluateGates())
-  }, [gates, connections])
+  }, [evaluateGates])
 
-  const handleMouseDown = (e: MouseEvent, id: string) => {
+  // Mouse move handler for dragging
+  useEffect(() => {
+    const handleMouseMove = (e: globalThis.MouseEvent) => {
+      if (!dragging || !canvasRef.current) return
+
+      const rect = canvasRef.current.getBoundingClientRect()
+      const x = e.clientX - rect.left - dragOffset.x - 50
+      const y = e.clientY - rect.top - dragOffset.y - 25
+
+      setGates(prev => prev.map(g =>
+        g.id === dragging
+          ? {
+              ...g,
+              x: Math.max(50, Math.min(rect.width - 100, x)),
+              y: Math.max(25, Math.min(rect.height - 50, y))
+            }
+          : g
+      ))
+    }
+
+    const handleMouseUp = () => {
+      setDragging(null)
+      setDragStartPosition(null)
+    }
+
+    if (dragging) {
+      window.addEventListener('mousemove', handleMouseMove)
+      window.addEventListener('mouseup', handleMouseUp)
+    }
+
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove)
+      window.removeEventListener('mouseup', handleMouseUp)
+    }
+  }, [dragging, dragOffset])
+
+  const handleMouseDown = (e: React.MouseEvent, id: string) => {
     const gate = gates.find(g => g.id === id)
     if (!gate) return
 
-    const rect = (e.target as HTMLElement).getBoundingClientRect()
+    const target = e.target as HTMLElement
+    const rect = target.getBoundingClientRect()
     setDragOffset({
       x: e.clientX - rect.left - rect.width / 2,
       y: e.clientY - rect.top - rect.height / 2,
     })
     setDragging(id)
+    setDragStartPosition({ x: e.clientX, y: e.clientY })
   }
 
-  const handleMouseMove = (e: MouseEvent) => {
-    if (!dragging || !canvasRef.current) return
-
-    const rect = canvasRef.current.getBoundingClientRect()
-    const x = e.clientX - rect.left - dragOffset.x - 50
-    const y = e.clientY - rect.top - dragOffset.y - 25
-
-    setGates(prev => prev.map(g =>
-      g.id === dragging ? { ...g, x: Math.max(50, Math.min(rect.width - 100, x)), y: Math.max(25, Math.min(rect.height - 50, y)) } : g
-    ))
-  }
-
-  const handleMouseUp = () => {
-    setDragging(null)
-  }
-
-  const handleGateClick = (id: string) => {
-    if (dragging) return
+  const handleClick = (e: React.MouseEvent, id: string) => {
+    // Only register as click if mouse didn't move significantly (wasn't a drag)
+    if (dragStartPosition) {
+      const dx = e.clientX - dragStartPosition.x
+      const dy = e.clientY - dragStartPosition.y
+      const distance = Math.sqrt(dx * dx + dy * dy)
+      if (distance > 5) return // Was a drag, not a click
+    }
 
     const gate = gates.find(g => g.id === id)
     if (!gate) return
 
-    if (connecting === null) {
-      if (gate.type !== 'OUTPUT') {
+    if (gate.type === 'INPUT') {
+      // Toggle input
+      e.stopPropagation()
+      setGates(prev => prev.map(g =>
+        g.id === id ? { ...g, value: !g.value } : g
+      ))
+    } else if (gate.type !== 'OUTPUT') {
+      // Connection mode
+      if (connecting === null) {
         setConnecting(id)
+      } else if (connecting === id) {
+        setConnecting(null)
+      } else {
+        // Create connection
+        setConnections(prev => {
+          // Remove existing connection from this source to any target
+          const filtered = prev.filter(c => !(c.from === connecting && c.to === id))
+          return [...filtered, { from: connecting!, to: id }]
+        })
+        setConnecting(null)
       }
-    } else if (connecting === id) {
-      setConnecting(null)
-    } else {
-      const targetGate = gates.find(g => g.id === id)
-      if (targetGate && targetGate.type !== 'INPUT') {
-        // Remove existing connection to this input
-        setConnections(prev => [
-          ...prev.filter(c => !(c.from === connecting && c.to === id)),
-          { from: connecting!, to: id }
-        ])
-      }
-      setConnecting(null)
     }
   }
 
-  const handleInputToggle = (e: MouseEvent, id: string) => {
-    e.stopPropagation()
-    setGates(prev => prev.map(g =>
-      g.id === id && g.type === 'INPUT' ? { ...g, value: !g.value } : g
-    ))
-  }
-
-  const addGate = (type: Gate['type']) => {
+  const addGate = useCallback((type: Gate['type']) => {
     const newGate: Gate = {
       id: Date.now().toString(),
       type,
@@ -196,14 +224,14 @@ export default function LogicGateBuilder() {
       value: false,
     }
     setGates(prev => [...prev, newGate])
-  }
+  }, [])
 
-  const deleteGate = (id: string) => {
+  const deleteGate = useCallback((id: string) => {
     setGates(prev => prev.filter(g => g.id !== id))
     setConnections(prev => prev.filter(c => c.from !== id && c.to !== id))
-  }
+  }, [])
 
-  const reset = () => {
+  const reset = useCallback(() => {
     setGates([
       { id: '1', type: 'INPUT', x: 100, y: 100, label: 'A', value: false },
       { id: '2', type: 'INPUT', x: 100, y: 200, label: 'B', value: false },
@@ -215,9 +243,9 @@ export default function LogicGateBuilder() {
       { from: '2', to: '3' },
       { from: '3', to: '4' },
     ])
-  }
+  }, [])
 
-  const generateTruthTable = () => {
+  const generateTruthTable = useCallback(() => {
     const inputGates = gates.filter(g => g.type === 'INPUT')
     const outputGates = gates.filter(g => g.type === 'OUTPUT')
 
@@ -240,12 +268,6 @@ export default function LogicGateBuilder() {
         gateMap.set(gate.id, { ...gate, value: inputs[idx] })
       })
 
-      const connMap = new Map<string, string[]>()
-      connections.forEach(c => {
-        if (!connMap.has(c.from)) connMap.set(c.from, [])
-        connMap.get(c.from)!.push(c.to)
-      })
-
       const evaluated = new Set<string>()
       let changed = true
 
@@ -253,10 +275,6 @@ export default function LogicGateBuilder() {
         changed = false
         for (const [id, gate] of gateMap) {
           if (evaluated.has(id)) continue
-          if (gate.type === 'INPUT') {
-            evaluated.add(id)
-            continue
-          }
 
           const inputGates = connections
             .filter(c => c.to === id)
@@ -264,10 +282,13 @@ export default function LogicGateBuilder() {
             .filter((g): g is Gate => g !== undefined)
 
           const unevaluatedInput = inputGates.find(i => !evaluated.has(i.id))
-          if (unevaluatedInput) continue
+          if (unevaluatedInput && gate.type !== 'INPUT') continue
 
           let result = false
           switch (gate.type) {
+            case 'INPUT':
+              result = gate.value
+              break
             case 'OUTPUT':
               result = inputGates[0]?.value || false
               break
@@ -301,15 +322,14 @@ export default function LogicGateBuilder() {
       rows.push([...inputs, ...outputs])
     }
 
-    return { inputs: inputGates.map(g => g.label), outputs: outputGates.map(g => g.label), rows }
-  }
+    return {
+      inputs: inputGates.map(g => g.label),
+      outputs: outputGates.map(g => g.label),
+      rows
+    }
+  }, [gates, connections])
 
   const truthTable = generateTruthTable()
-
-  const getGateColor = (type: Gate['type']) => {
-    const gt = gateTypes.find(g => g.type === type)
-    return gt?.color || 'bg-gray-500/20 border-gray-500'
-  }
 
   return (
     <section id="logic-gate-builder" className="py-20 px-4">
@@ -345,7 +365,7 @@ export default function LogicGateBuilder() {
               {gateTypes.map(({ type, label }) => (
                 <button
                   key={type}
-                  onClick={() => addGate(type as Gate['type'])}
+                  onClick={() => addGate(type)}
                   className="flex items-center gap-2 px-3 py-2 rounded-lg glass hover:bg-white/10 transition-all text-sm"
                 >
                   <Plus size={16} />
@@ -353,16 +373,20 @@ export default function LogicGateBuilder() {
                 </button>
               ))}
             </div>
-            <div className="flex gap-2">
-              <button
-                onClick={reset}
-                className="flex items-center gap-2 px-4 py-2 rounded-lg glass hover:bg-white/10 transition-all"
-              >
-                <RotateCcw size={18} />
-                Reset
-              </button>
-            </div>
+            <button
+              onClick={reset}
+              className="flex items-center gap-2 px-4 py-2 rounded-lg glass hover:bg-white/10 transition-all"
+            >
+              <RotateCcw size={18} />
+              Reset
+            </button>
           </div>
+
+          {connecting && (
+            <div className="mt-3 text-center text-neon-green text-sm">
+              Select target gate to connect, or click elsewhere to cancel
+            </div>
+          )}
         </motion.div>
 
         <div className="grid lg:grid-cols-3 gap-6">
@@ -375,10 +399,7 @@ export default function LogicGateBuilder() {
           >
             <div
               ref={canvasRef}
-              className="glass-dark rounded-2xl h-[500px] relative overflow-hidden"
-              onMouseMove={handleMouseMove}
-              onMouseUp={handleMouseUp}
-              onMouseLeave={handleMouseUp}
+              className="glass-dark rounded-2xl h-[500px] relative overflow-hidden select-none"
             >
               {/* Connection lines */}
               <svg className="absolute inset-0 w-full h-full pointer-events-none">
@@ -438,29 +459,23 @@ export default function LogicGateBuilder() {
                   className={`absolute w-[100px] h-[50px] rounded-lg border-2 flex items-center justify-center cursor-pointer transition-all ${getGateColor(gate.type)} ${connecting === gate.id ? 'ring-2 ring-neon-blue' : ''} ${gate.value ? 'shadow-lg shadow-neon-green/30' : ''}`}
                   style={{ left: gate.x, top: gate.y }}
                   onMouseDown={(e) => handleMouseDown(e, gate.id)}
-                  onClick={(e) => {
-                    if (gate.type === 'INPUT') {
-                      handleInputToggle(e, gate.id)
-                    } else {
-                      handleGateClick(gate.id)
-                    }
-                  }}
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
+                  onMouseUp={(e) => handleClick(e, gate.id)}
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.98 }}
                 >
-                  <span className="font-semibold text-white">{gate.label}</span>
+                  <span className="font-semibold text-white text-sm">{gate.label}</span>
                   {gate.type === 'INPUT' && (
-                    <div className={`absolute -right-2 -top-2 w-4 h-4 rounded-full ${gate.value ? 'bg-neon-green shadow-lg shadow-neon-green/50' : 'bg-gray-600'}`} />
+                    <div className={`absolute -right-2 -top-2 w-5 h-5 rounded-full border-2 ${gate.value ? 'bg-neon-green border-neon-green shadow-lg shadow-neon-green/50' : 'bg-gray-700 border-gray-600'}`} />
                   )}
                   {gate.type !== 'INPUT' && gate.type !== 'OUTPUT' && (
                     <div className={`absolute -right-2 -top-2 w-4 h-4 rounded-full ${gate.value ? 'bg-neon-green shadow-lg shadow-neon-green/50' : 'bg-gray-600'}`} />
                   )}
                   <button
-                    onClick={(e) => {
+                    onMouseDown={(e) => {
                       e.stopPropagation()
                       deleteGate(gate.id)
                     }}
-                    className="absolute -top-3 -right-3 w-5 h-5 rounded-full bg-red-500/80 hover:bg-red-500 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                    className="absolute -top-3 -right-3 w-6 h-6 rounded-full bg-red-500/80 hover:bg-red-500 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity z-10"
                   >
                     <Trash2 size={12} className="text-white" />
                   </button>
@@ -469,8 +484,8 @@ export default function LogicGateBuilder() {
             </div>
 
             {/* Instructions */}
-            <div className="mt-4 glass rounded-xl p-4 text-sm text-gray-400">
-              <p><strong className="text-gray-300">Tips:</strong> Click an input to toggle its value. Click two gates to create a connection (first = output, second = input). Drag gates to reposition.</p>
+            <div className="mt-4 glass rounded-xl p-4 text-sm">
+              <p className="text-gray-400"><strong className="text-gray-300">Tips:</strong> Click inputs to toggle (0/1). Click two gates to connect. Drag gates to move. Hover over gates and click X to delete.</p>
             </div>
           </motion.div>
 
@@ -524,7 +539,7 @@ export default function LogicGateBuilder() {
             {/* Gate Reference */}
             <div className="mt-6 pt-6 border-t border-white/10">
               <h4 className="font-semibold text-gray-300 mb-3">Gate Reference</h4>
-              <div className="grid grid-cols-2 gap-2 text-sm">
+              <div className="grid grid-cols-2 gap-2 text-xs">
                 <div className="flex items-center gap-2">
                   <span className="w-3 h-3 rounded-full bg-neon-purple"></span>
                   <span className="text-gray-400">AND: All inputs true</span>
