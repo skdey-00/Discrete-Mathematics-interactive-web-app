@@ -1,0 +1,159 @@
+@import "tailwindcss";
+
+@theme {
+  --color-neon-blue: #00f0ff;
+  --color-neon-purple: #b829dd;
+  --color-neon-pink: #ff0080;
+  --color-neon-green: #00ff88;
+  --color-dark-bg: #0a0a0f;
+  --color-dark-surface: #12121a;
+  --color-dark-card: #1a1a25;
+
+  --animate-float: float 6s ease-in-out infinite;
+  --animate-glow: glow 2s ease-in-out infinite alternate;
+
+  @keyframes float {
+    0%, 100% { transform: translateY(0px); }
+    50% { transform: translateY(-20px); }
+  }
+
+  @keyframes glow {
+    from { box-shadow: 0 0 10px #00f0ff, 0 0 20px #00f0ff; }
+    to { box-shadow: 0 0 20px #b829dd, 0 0 40px #b829dd; }
+  }
+
+  @keyframes nodePulse {
+    0%, 100% { box-shadow: 0 0 20px currentColor; }
+    50% { box-shadow: 0 0 40px currentColor, 0 0 60px currentColor; }
+  }
+}
+
+* {
+  border-color: rgb(255 255 255 / 0.1);
+}
+
+body {
+  background-color: var(--color-dark-bg);
+  color: rgb(156 163 175);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+.glass {
+  background-color: rgb(255 255 255 / 0.05);
+  backdrop-filter: blur(24px);
+  border: 1px solid rgb(255 255 255 / 0.1);
+}
+
+.glass-dark {
+  background-color: rgb(0 0 0 / 0.3);
+  backdrop-filter: blur(24px);
+  border: 1px solid rgb(255 255 255 / 0.05);
+}
+
+.neon-text {
+  text-shadow:
+    0 0 10px currentColor,
+    0 0 20px currentColor,
+    0 0 40px currentColor;
+}
+
+.neon-border {
+  box-shadow:
+    0 0 10px currentColor,
+    inset 0 0 10px currentColor;
+}
+
+.scroll-reveal {
+  opacity: 0;
+  transform: translateY(30px);
+  transition: opacity 0.6s ease, transform 0.6s ease;
+}
+
+.scroll-reveal.revealed {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.node-pulse {
+  animation: nodePulse 2s ease-in-out infinite;
+}
+
+.flip-card {
+  perspective: 1000px;
+}
+
+.flip-card-inner {
+  transition: transform 0.8s;
+  transform-style: preserve-3d;
+}
+
+.flip-card.flipped .flip-card-inner {
+  transform: rotateY(180deg);
+}
+
+.flip-card-front,
+.flip-card-back {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.flip-card-back {
+  transform: rotateY(180deg);
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0a0a0f;
+}
+
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #00f0ff, #b829dd);
+  border-radius: 4px;
+}
+
+.cytoscape-container {
+  width: 100%;
+  height: 100%;
+  background: radial-gradient(ellipse at center, #1a1a25 0%, #0a0a0f 100%);
+  border-radius: 12px;
+}
+
+.step-active {
+  background-color: rgb(0 240 255 / 0.2);
+  border-color: #00f0ff;
+}
+
+.step-visited {
+  background-color: rgb(184 41 221 / 0.2);
+  border-color: #b829dd;
+}
+
+.step-current {
+  background-color: rgb(0 255 136 / 0.3);
+  border-color: #00ff88;
+  animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+.gate-node {
+  cursor: move;
+  transition: all 0.2s ease;
+}
+
+.gate-node:hover {
+  filter: brightness(1.2);
+}
+
+.connection-line {
+  stroke: #00f0ff;
+  stroke-width: 2;
+  fill: none;
+}
